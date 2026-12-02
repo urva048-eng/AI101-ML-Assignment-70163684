@@ -1,0 +1,138 @@
+\documentclass[10pt,conference,a4paper]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\setlength{\textfloatsep}{5pt plus 1pt minus 2pt}
+\setlength{\floatsep}{5pt plus 1pt minus 2pt}
+\setlength{\intextsep}{5pt plus 1pt minus 2pt}
+\setlength{\abovecaptionskip}{2pt}
+\setlength{\belowcaptionskip}{2pt}
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.04}
+\newcommand{\taskfig}[3]{%
+  \begin{figure}[t]%
+  \centering%
+  \IfFileExists{../../figures/#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{../../figures/#1}}{%
+    \IfFileExists{figures/#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{figures/#1}}{%
+      \IfFileExists{#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{#1}}{%
+        \fbox{\parbox{0.9\linewidth}{\centering\vspace{0.4em}\scriptsize\textit{Figure pending GPU execution: #1}\vspace{0.4em}}}%
+      }%
+    }%
+  }%
+  \caption{#2}%
+  \label{#3}%
+  \end{figure}%
+}
+
+\title{B1: Detecting Fraudulent Job Postings}
+\author{
+  \IEEEauthorblockN{Urva Khan \quad Roll No: 70163684 \quad Section: B}
+  \IEEEauthorblockA{Department of Intelligent Systems, The University of Lahore\\
+  AI-101 Introduction to Artificial Intelligence (Fall 2026)\\
+  GitHub: \url{https://github.com/<username>/AI101-ML-Assignment-70163684}}
+}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+Recruitment scams hide among legitimate listings on online job boards. Combining missingness indicators, categorical metadata, and 20k-feature TF-IDF text inside a leakage-free \texttt{ColumnTransformer}, Calibrated Linear SVM reaches 0.9367 PR-AUC and 0.8720 fraud F1, outperforming both structured-only (0.3764 PR-AUC) and text-only (0.9152 PR-AUC) ablations.
+
+\section{Problem Statement}
+Given 17 structured and free-text fields per listing, predict $y \in \{0, 1\}$ ($1 = \text{fraudulent}$, 4.84\% positive rate). Primary metrics are Fraud F1 and PR-AUC because an always-real classifier achieves 95.16\% accuracy with 0.00 fraud recall.
+
+\section{Dataset Used}
+We use EMSCAD Real or Fake Job Posting Prediction (Kaggle, CC0) \cite{ref1} with 17,880 postings (866 fraudulent). Deterministic features include 5 missingness indicators, text character/word counts, top-15 one-hot categories, and (1,2)-gram TF-IDF (20,000 features).
+
+\section{Dataset Statistics}
+Missingness strongly separates classes: \texttt{salary\_range} is missing in 83.96\% of rows and \texttt{company\_profile} in 18.50\%; fraud rate jumps from 1.99\% when \texttt{has\_company\_logo=1} to 15.93\% when \texttt{has\_company\_logo=0}.
+
+\begin{table}[htbp]
+\centering
+\caption{Dataset Summary Statistics (B1)}
+\label{tab:stats}
+\scriptsize
+\begin{tabular}{l c}
+\toprule
+Property & Value \\
+\midrule
+Total / Fraud Postings & 17,880 / 866 (4.84\%) \\
+Always-Real Accuracy & 95.16\% (0.00 Fraud F1) \\
+Fraud Rate (Logo=0 vs. 1) & 15.93\% vs. 1.99\% \\
+Stratified Split (70/15/15) & 12,516 / 2,682 (130) / 2,682 (130)
+\bottomrule
+\end{tabular}
+\end{table}
+
+\taskfig{b1_eda_overview.png}{Column missingness percentages, word-count distribution by class, and fraud rate by employment type.}{fig:eda}
+
+\section{Methodology}
+\subsection{Learning Setting}
+Supervised imbalanced binary classification comparing Balanced Logistic Regression, Calibrated LinearSVC, Complement Naive Bayes, and Balanced LightGBM, plus train-only oversampling.
+
+\subsection{Data Split Approach}
+Stratified 70/15/15 split (seed 42). All imputers, scalers, OHE, and TF-IDF fit on train only; decision thresholds are selected on validation F1 before single-pass test evaluation.
+
+\subsection{Parameter Settings}
+\begin{table}[htbp]
+\centering
+\caption{Hyperparameter Search Ranges and Selected Configurations}
+\label{tab:params}
+\scriptsize
+\begin{tabular}{l l c c}
+\toprule
+Model & Settings & Val PR-AUC & Val Opt $t$ \\
+\midrule
+LinearSVC (Calib.) & $C=0.5$, 3-fold calib. & 0.9520 & 0.39 \\
+LightGBM (Bal.) & 400 trees, lr=0.05 & 0.9575 & 0.34 \\
+LogReg (Balanced) & $C=2.0$, TF-IDF 20k & 0.9292 & 0.76 \\
+Complement NB & $\alpha=0.5$, text-only & 0.7694 & 0.79
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\begin{table}[htbp]
+\centering
+\caption{Test-Set Evaluation Comparison (B1)}
+\label{tab:results}
+\scriptsize
+\begin{tabular}{l c c c c c}
+\toprule
+Model / Ablation & $t$ & Prec & Rec & F1 & PR-AUC \\
+\midrule
+\textbf{LinearSVC (Comb.)} & 0.39 & \textbf{0.9083} & 0.8385 & \textbf{0.8720} & \textbf{0.9367} \\
+LightGBM (Comb.) & 0.34 & 0.8917 & 0.8231 & 0.8560 & 0.9227 \\
+LogReg (Balanced) & 0.76 & 0.8898 & 0.8077 & 0.8468 & 0.9198 \\
+Complement NB & 0.79 & 0.6449 & 0.6846 & 0.6642 & 0.7033 \\
+\midrule
+Ablation: Structured & 0.13 & 0.2929 & 0.6308 & 0.4000 & 0.3764 \\
+Ablation: Text Only & 0.21 & 0.7533 & \textbf{0.8692} & 0.8071 & 0.9152
+\bottomrule
+\end{tabular}
+\end{table}
+
+\taskfig{b1_pr_and_cm.png}{Test Precision–Recall curves and Calibrated LinearSVC confusion matrix (TN=2541, FP=11, FN=21, TP=109).}{fig:results}
+
+\textbf{Analysis:}
+\begin{itemize}
+  \item \textbf{Ablation gain:} Combining text and structured metadata lifts LinearSVC PR-AUC from 0.3764 (structured) and 0.9152 (text) to 0.9367, and boosts fraud F1 by +0.0649 over text alone.
+  \item \textbf{Top fraud signals:} High Logistic Regression weights include \texttt{txt\_\_accion} (3.32), \texttt{txt\_\_link} (3.30), \texttt{txt\_\_earn} (2.97), \texttt{txt\_\_money} (2.79), \texttt{txt\_\_data entry} (2.49), and \texttt{cat\_\_industry\_Oil \& Energy} (2.33).
+  \item \textbf{False positives (11 total):} Legitimate clerical/warehouse postings (e.g., Index 8193 ``Accounting Clerk \$15/hr'', Index 891 ``Order Entry Ninja'', Index 17382 ``Warehouse Office Manager'') that omit a company profile or logo resemble scam templates.
+\end{itemize}
+
+\section{Conclusion}
+Fusing metadata missingness and categorical signals with n-gram TF-IDF yields 0.9367 PR-AUC and 0.8720 fraud F1 under Calibrated LinearSVC. Validation-based threshold tuning mitigates severe 4.8\% class imbalance.
+
+\section*{AI Use Disclosure}
+I used Google Antigravity (Gemini 4 Hydrogen) for structuring the repository, generating pipeline/training boilerplate code, and formatting this LaTeX report. The following parts were assisted by AI: \texttt{B1\_notebook.ipynb} ColumnTransformer pipeline, threshold sweep, and LaTeX formatting. I verified this content by executing the notebook with fixed random seed 42, checking for leakage, and populating every metric directly from the notebook outputs. All experiments, results, and analyses in this report were produced and checked by me, and I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{ref1} Vidros, S., Kolias, C., Kambourakis, G., \& Akoglu, L. (2017). Automatic detection of online recruitment frauds. \textit{Future Internet}, 9(1), 6.
+\end{thebibliography}
+
+\end{document}

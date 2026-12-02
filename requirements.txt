@@ -1,0 +1,31 @@
+# Core Scientific & Tabular ML (Pools A, B, C)
+numpy>=1.26,<2.1
+pandas>=2.1
+scipy>=1.11
+scikit-learn>=1.4
+matplotlib>=3.8
+seaborn>=0.13
+ucimlrepo>=0.0.7
+lightgbm>=4.3
+xgboost>=2.0
+
+# Notebooks & Kaggle access
+jupyter>=1.0
+ipykernel>=6.29
+nbformat>=5.10
+kagglehub>=0.2.5
+
+# Deep Learning & Sequence-to-Sequence (Pool C)
+torch>=2.2
+torchvision>=0.17
+transformers>=4.41
+datasets>=2.19,<3.0
+evaluate>=0.4.2
+accelerate>=0.30
+sentencepiece>=0.2.0
+tokenizers>=0.19
+sacrebleu>=2.4
+rouge-score>=0.1.2
+nltk>=3.8.1
+Pillow>=10.3
+tqdm>=4.66

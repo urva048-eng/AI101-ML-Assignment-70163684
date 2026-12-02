@@ -1,0 +1,139 @@
+\documentclass[10pt,conference,a4paper]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\setlength{\textfloatsep}{5pt plus 1pt minus 2pt}
+\setlength{\floatsep}{5pt plus 1pt minus 2pt}
+\setlength{\intextsep}{5pt plus 1pt minus 2pt}
+\setlength{\abovecaptionskip}{2pt}
+\setlength{\belowcaptionskip}{2pt}
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.04}
+\newcommand{\taskfig}[3]{%
+  \begin{figure}[t]%
+  \centering%
+  \IfFileExists{../../figures/#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{../../figures/#1}}{%
+    \IfFileExists{figures/#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{figures/#1}}{%
+      \IfFileExists{#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{#1}}{%
+        \fbox{\parbox{0.9\linewidth}{\centering\vspace{0.4em}\scriptsize\textit{Figure pending GPU execution: #1}\vspace{0.4em}}}%
+      }%
+    }%
+  }%
+  \caption{#2}%
+  \label{#3}%
+  \end{figure}%
+}
+
+\title{A3: Dry Bean Variety Recognition from Shape Features}
+\author{
+  \IEEEauthorblockN{Urva Khan \quad Roll No: 70163684 \quad Section: B}
+  \IEEEauthorblockA{Department of Intelligent Systems, The University of Lahore\\
+  AI-101 Introduction to Artificial Intelligence (Fall 2026)\\
+  GitHub: \url{https://github.com/<username>/AI101-ML-Assignment-70163684}}
+}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+Automated optical seed sorting requires classifying seven registered dry bean varieties from geometric measurements despite class imbalance and overlapping cultivars. Evaluating four classifiers on 13,611 grains, RBF SVM achieves the highest test Macro-F1 (0.9366) and accuracy (0.9265), while 8 PCA components preserve 100\% of full-feature Macro-F1.
+
+\section{Problem Statement}
+Classify each bean grain $\mathbf{x} \in \mathbb{R}^{16}$ into 7 classes (\texttt{BARBUNYA, BOMBAY, CALI, DERMASON, HOROZ, SEKER, SIRA}). Because counts vary nearly $7\times$ (522 to 3,546), Macro-F1 is the primary metric alongside Accuracy and Weighted-F1.
+
+\section{Dataset Used}
+We use the Dry Bean Dataset (UCI ID 602, CC BY 4.0) \cite{ref1} containing 13,611 grains, 16 numeric shape features, and 0 missing values.
+
+\section{Dataset Statistics}
+The largest class is Dermason (3,546) and smallest is Bombay (522). Top ANOVA F-score discriminators are \texttt{Area}, \texttt{ConvexArea}, \texttt{EquivDiameter}, \texttt{Perimeter}, and \texttt{MinorAxisLength}.
+
+\begin{table}[htbp]
+\centering
+\caption{Dataset Summary Statistics (A3)}
+\label{tab:stats}
+\scriptsize
+\begin{tabular}{l c | l c}
+\toprule
+Variety & Count & Variety & Count \\
+\midrule
+DERMASON & 3,546 & HOROZ & 1,928 \\
+SIRA & 2,636 & CALI & 1,630 \\
+SEKER & 2,027 & BARBUNYA & 1,322 \\
+BOMBAY & 522 & Total (70/15/15) & 9,527 / 2,042 / 2,042
+\bottomrule
+\end{tabular}
+\end{table}
+
+\taskfig{a3_eda_counts_pca.png}{Class counts across the seven dry bean varieties and 2-D PCA scatter projection.}{fig:eda}
+
+\section{Methodology}
+\subsection{Learning Setting}
+Supervised 7-class classification comparing Multinomial Logistic Regression, RBF SVM, Random Forest (both with \texttt{class\_weight=None} and \texttt{balanced}), and MLP.
+
+\subsection{Data Split Approach}
+Stratified 70/15/15 split (seed 42). \texttt{StandardScaler} and PCA components are fitted strictly on the 9,527 training grains; hyperparameters are tuned on validation Macro-F1 before single-pass test evaluation.
+
+\subsection{Parameter Settings}
+\begin{table}[htbp]
+\centering
+\caption{Hyperparameter Search Ranges and Selected Configurations}
+\label{tab:params}
+\scriptsize
+\begin{tabular}{l l c c}
+\toprule
+Model & Selected Params & Val Acc & Val M-F1 \\
+\midrule
+SVM (RBF) & $C=50.0, \gamma=\text{scale}$ & 0.9300 & 0.9425 \\
+MLP & hidden=(256, 128) & 0.9305 & 0.9425 \\
+RF (balanced) & depth=12, $n=300$ & 0.9236 & 0.9369 \\
+RF (None) & depth=12, $n=300$ & 0.9192 & 0.9322 \\
+LogReg (None) & $C=10.0$ & 0.9256 & 0.9378 \\
+LogReg (balanced) & $C=10.0$ & 0.9216 & 0.9350
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\begin{table}[htbp]
+\centering
+\caption{Test-Set Evaluation Comparison (A3)}
+\label{tab:results}
+\scriptsize
+\begin{tabular}{l c c c}
+\toprule
+Model & Test Acc & Test Macro-F1 & Test W-F1 \\
+\midrule
+\textbf{SVM (RBF)} & \textbf{0.9265} & \textbf{0.9366} & \textbf{0.9265} \\
+MLP & 0.9221 & 0.9333 & 0.9221 \\
+RF (balanced) & 0.9197 & 0.9322 & 0.9198 \\
+RF (None) & 0.9192 & 0.9308 & 0.9191 \\
+LogReg (None) & 0.9182 & 0.9303 & 0.9184 \\
+LogReg (balanced) & 0.9123 & 0.9275 & 0.9127
+\bottomrule
+\end{tabular}
+\end{table}
+
+\taskfig{a3_confusion_matrix.png}{7x7 test confusion matrix for RBF SVM showing primary Dermason--Sira and Barbunya--Cali overlaps.}{fig:results}
+
+\textbf{Analysis:}
+\begin{itemize}
+  \item \textbf{Confused varieties:} Sira has the lowest F1 (0.8763), with 33 Sira grains predicted as Dermason and 37 Dermason as Sira due to overlapping area/perimeter distributions; Barbunya (13) and Cali (8) also overlap, whereas giant Bombay achieves 1.0000 F1.
+  \item \textbf{Class weighting:} Balanced weighting helped Random Forest (Macro-F1 $0.9308\to 0.9322$, Acc $0.9192\to 0.9197$), but slightly hurt Logistic Regression (Macro-F1 $0.9303\to 0.9275$, Acc $0.9182\to 0.9123$).
+  \item \textbf{PCA compression:} With RBF SVM, $k=2$ yields 0.8763 Macro-F1 (93.56\% of best), $k=4$ yields 0.9018 (96.28\%, 95.09\% var.), and $k=8$ achieves 0.9366 (100.00\% of best, 99.93\% var.)—keeping $\ge 98\%$ requires $k=8$ among tested values.
+\end{itemize}
+
+\section{Conclusion}
+RBF SVM separates dry bean varieties most reliably (0.9366 Macro-F1), while PCA reduces dimensionality from 16 to 8 with zero loss in Macro-F1. Future work could incorporate texture or colour features to disambiguate Sira from Dermason.
+
+\section*{AI Use Disclosure}
+I used Google Antigravity (Gemini 4 Hydrogen) for structuring the repository, generating pipeline/training boilerplate code, and formatting this LaTeX report. The following parts were assisted by AI: \texttt{A3\_notebook.ipynb} validation-tuning loops, PCA curve experiment, and LaTeX formatting. I verified this content by executing the notebook with fixed random seed 42, checking for leakage, and populating every metric directly from the notebook outputs. All experiments, results, and analyses in this report were produced and checked by me, and I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{ref1} Koklu, M., \& Ozkan, I. A. (2020). Multiclass classification of dry beans using computer vision and machine learning techniques. \textit{Comput. Electron. Agric.}, 174, 105507.
+\end{thebibliography}
+
+\end{document}

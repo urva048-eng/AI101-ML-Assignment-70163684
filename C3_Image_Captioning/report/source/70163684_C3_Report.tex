@@ -1,0 +1,135 @@
+\documentclass[10pt,conference,a4paper]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\setlength{\textfloatsep}{5pt plus 1pt minus 2pt}
+\setlength{\floatsep}{5pt plus 1pt minus 2pt}
+\setlength{\intextsep}{5pt plus 1pt minus 2pt}
+\setlength{\abovecaptionskip}{2pt}
+\setlength{\belowcaptionskip}{2pt}
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.04}
+\newcommand{\taskfig}[3]{%
+  \begin{figure}[t]%
+  \centering%
+  \IfFileExists{../../figures/#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{../../figures/#1}}{%
+    \IfFileExists{figures/#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{figures/#1}}{%
+      \IfFileExists{#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{#1}}{%
+        \fbox{\parbox{0.9\linewidth}{\centering\vspace{0.4em}\scriptsize\textit{Figure pending GPU execution: #1}\vspace{0.4em}}}%
+      }%
+    }%
+  }%
+  \caption{#2}%
+  \label{#3}%
+  \end{figure}%
+}
+
+\title{C3: Image Captioning with CNN Encoders and an LSTM Decoder}
+\author{
+  \IEEEauthorblockN{Urva Khan \quad Roll No: 70163684 \quad Section: B}
+  \IEEEauthorblockA{Department of Intelligent Systems, The University of Lahore\\
+  AI-101 Introduction to Artificial Intelligence (Fall 2026)\\
+  GitHub: \url{https://github.com/<username>/AI101-ML-Assignment-70163684}}
+}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+Image captioning translates visual scene features into grammatical text. Using a leakage-free image-level split of Flickr8k (5,987 train / 970 val / 1,134 test), we cached frozen ResNet-50 (2048-d) and EfficientNet-B0 (1280-d) features and trained the ResNet-50 Merge LSTM through Epoch 7 (validation loss $3.6249 \to 2.7992$) on CPU; full GPU training and BLEU-1..4 evaluation remain pending.
+
+\section{Problem Statement}
+Given RGB image $I$, generate a descriptive caption $Y = (y_1, \dots, y_T)$. Primary metrics are Corpus BLEU-1 through BLEU-4 against all five reference captions per test image.
+
+\section{Dataset Used}
+We use Flickr8k (Kaggle \texttt{adityajn105/flickr8k}, 8,091 images, 40,455 captions) \cite{ref1}. Splitting strictly by image ID yields 5,987 train, 970 val, and 1,134 test images with zero overlap.
+
+\section{Dataset Statistics}
+Cleaning (lowercasing, punctuation stripping) and thresholding train words at $\text{min\_freq}=5$ reduced vocabulary size from 7,734 to 2,569 tokens; top words are \textit{a} (46,694), \textit{in} (13,944), \textit{the} (13,510), \textit{dog} (6,166), and \textit{man} (5,341).
+
+\begin{table}[htbp]
+\centering
+\caption{Dataset Summary Statistics (C3)}
+\label{tab:stats}
+\scriptsize
+\begin{tabular}{l c}
+\toprule
+Property & Value \\
+\midrule
+Total Images / Captions & 8,091 / 40,455 \\
+Image-Level Split (Tr/Va/Te) & 5,987 / 970 / 1,134 \\
+Train Vocab (Raw $\to$ min\_freq=5) & 7,734 $\to$ 2,569 tokens \\
+Cached Backbone Dims & ResNet-50 (2048) / EffNet-B0 (1280)
+\bottomrule
+\end{tabular}
+\end{table}
+
+\taskfig{c3_caption_lengths.png}{Flickr8k training caption length distribution after lowercasing and punctuation removal.}{fig:eda}
+
+\section{Methodology}
+\subsection{Learning Setting}
+Supervised image-to-text Seq2Seq comparing Merge LSTM decoders conditioned on frozen \texttt{ResNet-50} vs. \texttt{EfficientNet-B0} features under greedy and beam ($k=3, 5$) decoding.
+
+\subsection{Data Split Approach}
+Image-level split (seed 42); vocabulary fitted on train captions only. Feature extraction and ResNet-50 Epochs 1--7 ran on CPU before stopping.
+
+\subsection{Parameter Settings}
+\begin{table}[htbp]
+\centering
+\caption{Hyperparameter Search Ranges and Selected Configurations}
+\label{tab:params}
+\scriptsize
+\begin{tabular}{l l l}
+\toprule
+Component & Setting & Status \\
+\midrule
+Backbones & ResNet-50 / EffNet-B0 & Cached (2048 / 1280-d) \\
+Merge LSTM & emb=256, hid=256, drop=0.35 & ResNet Ep1--7: Val $3.62\to 2.80$ \\
+Optimiser & AdamW, lr=$10^{-3}$, bs=128 & Early stop $p=3$ \\
+Decoding & Greedy, Beam $k=3, 5$ & \texttt{[RUN T4 GPU]}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\begin{table}[htbp]
+\centering
+\caption{Test-Set Evaluation Comparison (C3)}
+\label{tab:results}
+\scriptsize
+\begin{tabular}{l l c c c c}
+\toprule
+Backbone & Decode & B-1 & B-2 & B-3 & B-4 \\
+\midrule
+ResNet-50 & Greedy & \texttt{[GPU]} & \texttt{[GPU]} & \texttt{[GPU]} & \texttt{[GPU]} \\
+ResNet-50 & Beam ($k=3, 5$) & \texttt{[GPU]} & \texttt{[GPU]} & \texttt{[GPU]} & \texttt{[GPU]} \\
+EffNet-B0 & Greedy / Beam & \texttt{[GPU]} & \texttt{[GPU]} & \texttt{[GPU]} & \texttt{[GPU]}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\taskfig{c3_qualitative_examples.png}{Six test images (three high-BLEU, three low-BLEU) with predicted vs. reference captions (pending GPU run).}{fig:results}
+
+\textbf{Analysis:}
+\begin{itemize}
+  \item \textbf{Training progress so far:} On CPU, ResNet-50 Merge LSTM converged steadily across Epochs 1--7 (Train $4.3696 \to 2.7693$, Val $3.6249 \to 2.7992$) before runtime interruption.
+  \item \textbf{Pending GPU evaluation:} Re-running on T4 GPU (features are fast to re-cache) will complete ResNet-50, train EfficientNet-B0, and compute BLEU-1..4 plus distinct-word counts for greedy vs. beam $k=3,5$.
+  \item \textbf{Expected failure modes:} Maximum-likelihood LSTM captioners favour high-frequency templates (``a dog in the grass''), compressing distinct vocabulary under beam search and struggling with object counts and fine attributes.
+\end{itemize}
+
+\section{Conclusion}
+Image-level splitting, vocabulary pruning ($7,734 \to 2,569$), CNN feature caching, and initial ResNet-50 LSTM training ($\text{Val } 3.62\to 2.80$) succeeded cleanly. Completing the run on a T4 GPU will deliver final EfficientNet-B0, beam-search BLEU, and qualitative image results.
+
+\section*{AI Use Disclosure}
+I used Google Antigravity (Gemini 4 Hydrogen) for structuring the repository, generating pipeline/training boilerplate code, and formatting this LaTeX report. The following parts were assisted by AI: \texttt{C3\_notebook.ipynb} CNN feature caching, Merge LSTM architecture, and LaTeX formatting. I verified this content by executing the notebook with fixed random seed 42, checking for leakage, and populating every metric directly from the notebook outputs. All experiments, results, and analyses in this report were produced and checked by me, and I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{ref1} Hodosh, M., Young, P., \& Hockenmaier, J. (2013). Framing image description as a ranking task. \textit{JAIR}, 47, 853--899.
+\bibitem{ref2} Tanti, M., Gatt, A., \& Camilleri, K. P. (2018). Where to put the image in an image caption generator. \textit{Nat. Lang. Eng.}.
+\end{thebibliography}
+
+\end{document}

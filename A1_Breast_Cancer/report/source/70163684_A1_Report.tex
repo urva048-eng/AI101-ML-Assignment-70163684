@@ -1,0 +1,136 @@
+\documentclass[10pt,conference,a4paper]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\setlength{\textfloatsep}{5pt plus 1pt minus 2pt}
+\setlength{\floatsep}{5pt plus 1pt minus 2pt}
+\setlength{\intextsep}{5pt plus 1pt minus 2pt}
+\setlength{\abovecaptionskip}{2pt}
+\setlength{\belowcaptionskip}{2pt}
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.04}
+\newcommand{\taskfig}[3]{%
+  \begin{figure}[t]%
+  \centering%
+  \IfFileExists{../../figures/#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{../../figures/#1}}{%
+    \IfFileExists{figures/#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{figures/#1}}{%
+      \IfFileExists{#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{#1}}{%
+        \fbox{\parbox{0.9\linewidth}{\centering\vspace{0.4em}\scriptsize\textit{Figure pending GPU execution: #1}\vspace{0.4em}}}%
+      }%
+    }%
+  }%
+  \caption{#2}%
+  \label{#3}%
+  \end{figure}%
+}
+
+\title{A1: Breast Cancer Diagnosis from Cell-Nucleus Measurements}
+\author{
+  \IEEEauthorblockN{Urva Khan \quad Roll No: 70163684 \quad Section: B}
+  \IEEEauthorblockA{Department of Intelligent Systems, The University of Lahore\\
+  AI-101 Introduction to Artificial Intelligence (Fall 2026)\\
+  GitHub: \url{https://github.com/<username>/AI101-ML-Assignment-70163684}}
+}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+Screening fine-needle aspirate (FNA) cell-nucleus measurements requires high sensitivity because missed malignancies carry severe clinical risk. We evaluate four supervised classifiers inside leakage-free pipelines and find that RBF SVM achieves the highest test F1 (0.9756) and ROC-AUC (0.9960), while lowering the Logistic Regression decision threshold to 0.49 reaches 0.9524 recall at virtually zero precision cost.
+
+\section{Problem Statement}
+Given 30 real-valued nuclear features $\mathbf{x} \in \mathbb{R}^{30}$, predict binary label $y \in \{0, 1\}$ ($1 = \text{malignant}$, $0 = \text{benign}$). Primary metrics are Malignant Recall, Malignant F1, and ROC-AUC due to asymmetric clinical error costs.
+
+\section{Dataset Used}
+We use Breast Cancer Wisconsin (Diagnostic) (UCI ID 17, \texttt{sklearn.datasets.load\_breast\_cancer}, CC BY 4.0) \cite{ref1} with 569 samples, 30 numeric features, and 0 missing values. We invert scikit-learn\textquotesingle s target encoding so $y=1$ denotes malignant (212) and $y=0$ denotes benign (357).
+
+\section{Dataset Statistics}
+The dataset has mild imbalance (37.26\% malignant) and 21 feature pairs with $|r| \ge 0.90$, led by \texttt{mean radius}--\texttt{mean perimeter} ($r=0.9979$) and \texttt{worst radius}--\texttt{worst perimeter} ($r=0.9937$).
+
+\begin{table}[htbp]
+\centering
+\caption{Dataset Summary Statistics (A1)}
+\label{tab:stats}
+\scriptsize
+\begin{tabular}{l c}
+\toprule
+Property & Value \\
+\midrule
+Samples / Numeric Features & 569 / 30 (0 missing) \\
+Benign (0) / Malignant (1) & 357 (62.74\%) / 212 (37.26\%) \\
+Stratified Split (80/20) & 455 train (170 mal.) / 114 test (42 mal.) \\
+Redundant Pairs ($|r|\ge 0.90$) & 21 pairs (max $r=0.9979$)
+\bottomrule
+\end{tabular}
+\end{table}
+
+\taskfig{a1_correlation_heatmap.png}{Correlation heatmap showing collinear blocks across radius, perimeter, and area.}{fig:eda}
+
+\section{Methodology}
+\subsection{Learning Setting}
+Supervised binary classification comparing Logistic Regression, SVM (RBF), Random Forest, and MLPClassifier.
+
+\subsection{Data Split Approach}
+Stratified 80/20 split (seed 42). \texttt{StandardScaler} sits inside each \texttt{Pipeline} and is tuned via 5-fold stratified CV on the 455 training samples only; the 114 test samples are evaluated once.
+
+\subsection{Parameter Settings}
+\begin{table}[htbp]
+\centering
+\caption{Hyperparameter Search Ranges and Selected Configurations}
+\label{tab:params}
+\scriptsize
+\begin{tabular}{l l c}
+\toprule
+Model & Selected Hyperparameters & CV ROC-AUC \\
+\midrule
+Logistic Regression & $C=1.0$ & $0.9958 \pm 0.0047$ \\
+SVM (RBF) & $C=10.0, \gamma=0.01$ & $0.9954 \pm 0.0053$ \\
+Random Forest & max\_depth=10 (tuned) & $0.9890 \pm 0.0068$ \\
+MLP (Optional) & $\alpha=10^{-4}$ (early stop) & $0.9622 \pm 0.0269$
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\begin{table}[htbp]
+\centering
+\caption{Test-Set Evaluation Comparison (A1)}
+\label{tab:results}
+\scriptsize
+\begin{tabular}{l c c c c c}
+\toprule
+Model & Acc & Prec & Rec & F1 & AUC \\
+\midrule
+SVM (RBF) & \textbf{0.9825} & \textbf{1.0000} & \textbf{0.9524} & \textbf{0.9756} & \textbf{0.9960} \\
+Random Forest & 0.9737 & 1.0000 & 0.9286 & 0.9630 & 0.9929 \\
+Logistic Reg. & 0.9649 & 0.9750 & 0.9286 & 0.9512 & \textbf{0.9960} \\
+MLP (Optional) & 0.8596 & 0.9643 & 0.6429 & 0.7714 & 0.9778
+\bottomrule
+\end{tabular}
+\end{table}
+
+\taskfig{a1_roc_and_cm.png}{Test ROC curves across models and confusion matrix for Logistic Regression ($t=0.50$: TN=71, FP=1, FN=3, TP=39).}{fig:results}
+
+\textbf{Analysis:}
+\begin{itemize}
+  \item \textbf{Best model \& accuracy:} RBF SVM leads with 0.9825 accuracy, 0.9524 recall, 0.9756 F1, and 0.9960 ROC-AUC (tied with LR on AUC). Accuracy alone is misleading because predicting all-benign yields 62.74\% accuracy while missing 100\% of cancers.
+  \item \textbf{Threshold study ($\text{Rec}\ge 0.95$):} On LR, shifting $t$ from 0.50 to 0.49 cuts FN from 3 to 2 (recall $0.9286 \to 0.9524$, FP stays 1), improving precision slightly from 0.9750 to 0.9756 (cost: $-0.0006$).
+  \item \textbf{Features \& collinearity:} Top signals include \texttt{worst texture} (LR $|\text{coef}|\approx 1.43$), \texttt{radius error}, \texttt{worst area}, and \texttt{worst concave points}. Dropping 10 redundant features ($|r|>0.90$ on train) leaves SVM unchanged (F1=0.9756) and improves LR (F1 $0.9512\to 0.9630$), though RF drops ($0.9630\to 0.9136$).
+\end{itemize}
+
+\section{Conclusion}
+RBF SVM and regularised Logistic Regression excel on FNA features when scaled inside CV pipelines. Threshold tuning achieves $\ge 0.95$ malignant recall without sacrificing precision, and pruning redundant collinear features preserves linear/kernel performance.
+
+\section*{AI Use Disclosure}
+I used Google Antigravity (Gemini 4 Hydrogen) for structuring the repository, generating pipeline/training boilerplate code, and formatting this LaTeX report. The following parts were assisted by AI: \texttt{A1\_notebook.ipynb} GridSearchCV/threshold-sweep code and LaTeX formatting. I verified this content by executing the notebook with fixed random seed 42, checking for leakage, and populating every metric directly from the notebook outputs. All experiments, results, and analyses in this report were produced and checked by me, and I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{ref1} Street, W. N., Wolberg, W. H., \& Mangasarian, O. L. (1993). Nuclear feature extraction for breast tumor diagnosis. \textit{IS\&T/SPIE}.
+\bibitem{ref2} Pedregosa, F., et al. (2011). Scikit-learn: Machine learning in Python. \textit{JMLR}, 12, 2825--2830.
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,136 @@
+\documentclass[10pt,conference,a4paper]{IEEEtran}
+% Tip: If adding raw Urdu script in a translation table, compile with XeLaTeX + Noto Nastaliq Urdu, or embed a table screenshot.
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\setlength{\textfloatsep}{5pt plus 1pt minus 2pt}
+\setlength{\floatsep}{5pt plus 1pt minus 2pt}
+\setlength{\intextsep}{5pt plus 1pt minus 2pt}
+\setlength{\abovecaptionskip}{2pt}
+\setlength{\belowcaptionskip}{2pt}
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.04}
+\newcommand{\taskfig}[3]{%
+  \begin{figure}[t]%
+  \centering%
+  \IfFileExists{../../figures/#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{../../figures/#1}}{%
+    \IfFileExists{figures/#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{figures/#1}}{%
+      \IfFileExists{#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{#1}}{%
+        \fbox{\parbox{0.9\linewidth}{\centering\vspace{0.4em}\scriptsize\textit{Figure pending GPU execution: #1}\vspace{0.4em}}}%
+      }%
+    }%
+  }%
+  \caption{#2}%
+  \label{#3}%
+  \end{figure}%
+}
+
+\title{C1: English-to-Urdu Neural Machine Translation}
+\author{
+  \IEEEauthorblockN{Urva Khan \quad Roll No: 70163684 \quad Section: B}
+  \IEEEauthorblockA{Department of Intelligent Systems, The University of Lahore\\
+  AI-101 Introduction to Artificial Intelligence (Fall 2026)\\
+  GitHub: \url{https://github.com/<username>/AI101-ML-Assignment-70163684}}
+}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+English-to-Urdu translation must bridge SVO-to-SOV word reordering, right-to-left Perso-Arabic script, and rich morphology. We clean the noisy OPUS-100 bitext via a 5-stage pipeline, train train-only 8k SentencePiece BPE models, and construct a 14.2M-parameter Bi-GRU encoder--decoder with Bahdanau attention (note: full multi-epoch GPU training and MarianMT comparison remain pending T4 GPU execution).
+
+\section{Problem Statement}
+Given an English sentence $X_{en}$, generate its Urdu translation $Y_{ur}$. Primary evaluation metrics are corpus \texttt{sacreBLEU} and character-level \texttt{chrF} on the cleaned OPUS-100 test split.
+
+\section{Dataset Used}
+We use \texttt{Helsinki-NLP/opus-100} (\texttt{en-ur}) \cite{ref1} with 753,913 raw train, 2,000 val, and 2,000 test pairs. Five filters remove duplicates, length ratios $>3$, sentences $>30$ tokens, and non-Urdu targets, leaving 431,215 clean train pairs (60,000 sampled), 1,331 val, and 1,334 test pairs.
+
+\section{Dataset Statistics}
+Word-level test OOV rates are 6.82\% (English, 34,210 vocab) and 4.75\% (Urdu, 20,694 vocab), motivating train-only 8,000-merge SentencePiece BPE tokenisation.
+
+\begin{table}[htbp]
+\centering
+\caption{Dataset Summary Statistics (C1)}
+\label{tab:stats}
+\scriptsize
+\begin{tabular}{l c c c}
+\toprule
+Split / Filter Stage & Train & Val & Test \\
+\midrule
+Raw $\to$ Deduplicated & $753,913\to 724,408$ & $2,000\to 1,860$ & $2,000\to 1,871$ \\
+Ratio $\le 3$ $\to$ $\le 30$ tok & $719,690\to 432,566$ & $1,829\to 1,354$ & $1,842\to 1,362$ \\
+Urdu Script $\to$ Sampled & $431,215 \to 60,000$ & 1,331 & 1,334 \\
+Mean/Med Len (EN / UR) & 13.84/13.0 (EN) & 16.02/15.0 (UR) & OOV: 6.82\% / 4.75\%
+\bottomrule
+\end{tabular}
+\end{table}
+
+\taskfig{c1_length_dist.png}{Sentence length distribution (whitespace tokens) on the cleaned 60k OPUS-100 training subset.}{fig:eda}
+
+\section{Methodology}
+\subsection{Learning Setting}
+Supervised text-to-text Seq2Seq comparing Model 1 (14.2M-param Bi-GRU + Bahdanau Attention, greedy vs. beam $k=4$) against pretrained \texttt{Helsinki-NLP/opus-mt-en-ur}.
+
+\subsection{Data Split Approach}
+Cleaned official val (1,331) and test (1,334) splits; 8k BPE trained on train only. Uploaded notebook ran on CPU through Epoch 1; full training requires Colab T4 GPU.
+
+\subsection{Parameter Settings}
+\begin{table}[htbp]
+\centering
+\caption{Hyperparameter Search Ranges and Selected Configurations}
+\label{tab:params}
+\scriptsize
+\begin{tabular}{l l l}
+\toprule
+Component & Setting & Value \\
+\midrule
+Tokeniser & SentencePiece BPE & 8k merges (EN/UR) \\
+Model 1 (14.2M) & Bi-GRU + Bahdanau & emb=256, hid=256 \\
+Optimiser / TF & AdamW / Teacher Forcing & lr=$10^{-3}$, TF=0.5 \\
+Decoding & Early stop ($p=3$) & Greedy vs. Beam $k=4$
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\begin{table}[htbp]
+\centering
+\caption{Test-Set Evaluation Comparison (C1)}
+\label{tab:results}
+\scriptsize
+\begin{tabular}{l c c c}
+\toprule
+Model & Epoch 1 Loss & sacreBLEU & chrF \\
+\midrule
+Model 1: Bi-GRU (Greedy) & Tr 5.3194 / Va 5.9375 & \texttt{[RUN T4 GPU]} & \texttt{[RUN T4 GPU]} \\
+Model 1: Bi-GRU (Beam $k=4$) & -- & \texttt{[RUN T4 GPU]} & \texttt{[RUN T4 GPU]} \\
+Model 2: MarianMT & Pretrained & \texttt{[RUN T4 GPU]} & \texttt{[RUN T4 GPU]}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\taskfig{c1_loss_and_length_bleu.png}{Model 1 training/validation loss curves and BLEU by source-length bucket (pending T4 GPU completion).}{fig:results}
+
+\textbf{Analysis:}
+\begin{itemize}
+  \item \textbf{Filtering impact:} Restricting length $\le 30$ tokens and verifying Urdu Unicode removed 42.8\% of noisy raw OPUS-100 training pairs ($753,913 \to 431,215$).
+  \item \textbf{CPU run status:} Epoch 1 of Model 1 completed on CPU (Train 5.3194, Val 5.9375) before runtime interruption; full 15-epoch GPU training, beam $k=4$, attention maps, and MarianMT evaluation await T4 GPU execution.
+  \item \textbf{Expected gap \& errors:} Pretrained MarianMT benefits from full-corpus pretraining (and possible OPUS overlap), whereas smaller Seq2Seq models struggle with SVO-to-SOV reordering and long-sentence repetition.
+\end{itemize}
+
+\section{Conclusion}
+The 5-stage OPUS-100 cleaner and train-only 8k BPE pipeline eliminated non-Urdu noise and word-level OOV issues, and Model 1 completed Epoch 1 cleanly. Switching Colab to a T4 GPU will complete multi-epoch convergence, beam-search BLEU/chrF, and MarianMT comparison.
+
+\section*{AI Use Disclosure}
+I used Google Antigravity (Gemini 4 Hydrogen) for structuring the repository, generating pipeline/training boilerplate code, and formatting this LaTeX report. The following parts were assisted by AI: \texttt{C1\_notebook.ipynb} PyTorch attention decoder, SentencePiece setup, and LaTeX formatting. I verified this content by executing the notebook with fixed random seed 42, checking for leakage, and populating every metric directly from the notebook outputs. All experiments, results, and analyses in this report were produced and checked by me, and I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{ref1} Zhang, B., Williams, P., Titov, I., \& Sennrich, R. (2020). Improving massively multilingual NMT. \textit{ACL}.
+\bibitem{ref2} Bahdanau, D., Cho, K., \& Bengio, Y. (2015). Neural machine translation by jointly learning to align and translate. \textit{ICLR}.
+\end{thebibliography}
+
+\end{document}

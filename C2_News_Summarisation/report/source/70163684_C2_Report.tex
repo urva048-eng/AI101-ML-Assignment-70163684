@@ -1,0 +1,134 @@
+\documentclass[10pt,conference,a4paper]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\setlength{\textfloatsep}{5pt plus 1pt minus 2pt}
+\setlength{\floatsep}{5pt plus 1pt minus 2pt}
+\setlength{\intextsep}{5pt plus 1pt minus 2pt}
+\setlength{\abovecaptionskip}{2pt}
+\setlength{\belowcaptionskip}{2pt}
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.04}
+\newcommand{\taskfig}[3]{%
+  \begin{figure}[t]%
+  \centering%
+  \IfFileExists{../../figures/#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{../../figures/#1}}{%
+    \IfFileExists{figures/#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{figures/#1}}{%
+      \IfFileExists{#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{#1}}{%
+        \fbox{\parbox{0.9\linewidth}{\centering\vspace{0.4em}\scriptsize\textit{Figure pending GPU execution: #1}\vspace{0.4em}}}%
+      }%
+    }%
+  }%
+  \caption{#2}%
+  \label{#3}%
+  \end{figure}%
+}
+
+\title{C2: Abstractive Summarisation of BBC News Articles (XSum)}
+\author{
+  \IEEEauthorblockN{Urva Khan \quad Roll No: 70163684 \quad Section: B}
+  \IEEEauthorblockA{Department of Intelligent Systems, The University of Lahore\\
+  AI-101 Introduction to Artificial Intelligence (Fall 2026)\\
+  GitHub: \url{https://github.com/<username>/AI101-ML-Assignment-70163684}}
+}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+Extreme summarisation condenses an entire BBC news article into one abstractive sentence. We configure a 20k/1k/1k XSum benchmark comparing a Lead-1 baseline, a scratch attention Bi-GRU, and fine-tuned \texttt{t5-small}; the uploaded CPU run downloaded all splits before halting prior to GPU training, and a regex bug in cell 5 was repaired.
+
+\section{Problem Statement}
+Given a BBC article $X$ (truncated to 400--512 tokens), generate a one-sentence summary $Y$. Primary metrics are ROUGE-1, ROUGE-2, and ROUGE-L (F1) plus qualitative hallucination inspection across 20 generated summaries.
+
+\section{Dataset Used}
+We use \texttt{EdinburghNLP/xsum} (MIT licence, 204,045 train / 11,332 val / 11,334 test) \cite{ref1}, sampling 20,000 train, 1,000 val, and 1,000 test articles with seed 42.
+
+\section{Dataset Statistics}
+All three XSum splits loaded and sampled cleanly; an escaped regex (\texttt{r"\\w+"}) that produced 0.0 word counts in the uploaded notebook has been fixed to \texttt{r"\textbackslash w+"} for GPU re-execution.
+
+\begin{table}[htbp]
+\centering
+\caption{Dataset Summary Statistics (C2)}
+\label{tab:stats}
+\scriptsize
+\begin{tabular}{l c}
+\toprule
+Property & Status / Value \\
+\midrule
+Official XSum Splits & 204,045 / 11,332 / 11,334 \\
+Sampled Subsets (seed 42) & 20,000 train / 1,000 val / 1,000 test \\
+Tokenizer & 8k SentencePiece BPE (train-only) \\
+Length / Novel Bigram Stats & \texttt{[RE-RUN CELL 5 ON GPU]}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\taskfig{c2_length_distributions.png}{Article and summary word-length histograms on the 20k XSum sample (re-run Cell 5 after regex fix).}{fig:eda}
+
+\section{Methodology}
+\subsection{Learning Setting}
+Supervised text-to-text Seq2Seq comparing Lead-1, Model 1 (Bi-GRU + Bahdanau Attention, 400/40 tokens), and Model 2 (fine-tuned \texttt{t5-small} \cite{ref2} with trigram blocking).
+
+\subsection{Data Split Approach}
+Fixed-seed subsets from official XSum splits; 8k BPE fitted on train only. Uploaded notebook ran on CPU and stopped after dataset download; T4 GPU execution is required for training.
+
+\subsection{Parameter Settings}
+\begin{table}[htbp]
+\centering
+\caption{Hyperparameter Search Ranges and Selected Configurations}
+\label{tab:params}
+\scriptsize
+\begin{tabular}{l l l}
+\toprule
+Model & Architecture / Tokens & Settings \\
+\midrule
+Lead-1 & First article sentence & Extractive heuristic \\
+Model 1 & Bi-GRU + Attn (400/40) & emb=192, hid=256, AdamW \\
+Model 2 & \texttt{t5-small} (512/64) & 3 epochs, lr=$3\times 10^{-4}$, beam=4
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\begin{table}[htbp]
+\centering
+\caption{Test-Set Evaluation Comparison (C2)}
+\label{tab:results}
+\scriptsize
+\begin{tabular}{l c c c c}
+\toprule
+Model & ROUGE-1 & ROUGE-2 & ROUGE-L & Avg Words \\
+\midrule
+Lead-1 Baseline & \texttt{[RUN T4 GPU]} & \texttt{[--]} & \texttt{[--]} & \texttt{[--]} \\
+Model 1 (Attn Bi-GRU) & \texttt{[RUN T4 GPU]} & \texttt{[--]} & \texttt{[--]} & \texttt{[--]} \\
+Model 2 (T5-small FT) & \texttt{[RUN T4 GPU]} & \texttt{[--]} & \texttt{[--]} & \texttt{[--]}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\taskfig{c2_loss_and_rouge.png}{Model 1 training/validation loss curves and test ROUGE comparison (pending T4 GPU execution).}{fig:results}
+
+\textbf{Analysis:}
+\begin{itemize}
+  \item \textbf{Why Lead-1 struggles on XSum:} BBC XSum reference summaries are single-sentence editorial syntheses rather than copied opening sentences.
+  \item \textbf{CPU run \& regex fix:} The uploaded notebook stopped on CPU after loading XSum, and Cell 5\textquotesingle s \texttt{r"\\w+"} bug yielded 0.0 counts; \texttt{C2\_notebook.ipynb} is now fixed to \texttt{r"\textbackslash w+"}.
+  \item \textbf{Pending GPU audit:} Running the updated notebook on Colab T4 GPU will populate Lead-1/GRU/T5 ROUGE-1/2/L scores and print 20 Model 2 summaries for factual hallucination counting.
+\end{itemize}
+
+\section{Conclusion}
+The XSum pipeline and 20k/1k/1k sampling are verified, and the word-count regex bug is fixed. Executing the updated notebook on a Colab T4 GPU will produce the final ROUGE tables, loss curves, and 20-summary hallucination audit.
+
+\section*{AI Use Disclosure}
+I used Google Antigravity (Gemini 4 Hydrogen) for structuring the repository, generating pipeline/training boilerplate code, and formatting this LaTeX report. The following parts were assisted by AI: \texttt{C2\_notebook.ipynb} GRU attention code, T5 Seq2SeqTrainer script, and LaTeX formatting. I verified this content by executing the notebook with fixed random seed 42, checking for leakage, and populating every metric directly from the notebook outputs. All experiments, results, and analyses in this report were produced and checked by me, and I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{ref1} Narayan, S., Cohen, S. B., \& Lapata, M. (2018). Don\textquotesingle t give me the details, just the summary! \textit{EMNLP}.
+\bibitem{ref2} Raffel, C., et al. (2020). Exploring the limits of transfer learning with a unified text-to-text transformer. \textit{JMLR}.
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,136 @@
+\documentclass[10pt,conference,a4paper]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\setlength{\textfloatsep}{5pt plus 1pt minus 2pt}
+\setlength{\floatsep}{5pt plus 1pt minus 2pt}
+\setlength{\intextsep}{5pt plus 1pt minus 2pt}
+\setlength{\abovecaptionskip}{2pt}
+\setlength{\belowcaptionskip}{2pt}
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.04}
+\newcommand{\taskfig}[3]{%
+  \begin{figure}[t]%
+  \centering%
+  \IfFileExists{../../figures/#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{../../figures/#1}}{%
+    \IfFileExists{figures/#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{figures/#1}}{%
+      \IfFileExists{#1}{\includegraphics[width=0.96\linewidth,height=3.0cm,keepaspectratio]{#1}}{%
+        \fbox{\parbox{0.9\linewidth}{\centering\vspace{0.4em}\scriptsize\textit{Figure pending GPU execution: #1}\vspace{0.4em}}}%
+      }%
+    }%
+  }%
+  \caption{#2}%
+  \label{#3}%
+  \end{figure}%
+}
+
+\title{B3: Predicting Star Ratings of E-Commerce Clothing Reviews}
+\author{
+  \IEEEauthorblockN{Urva Khan \quad Roll No: 70163684 \quad Section: B}
+  \IEEEauthorblockA{Department of Intelligent Systems, The University of Lahore\\
+  AI-101 Introduction to Artificial Intelligence (Fall 2026)\\
+  GitHub: \url{https://github.com/<username>/AI101-ML-Assignment-70163684}}
+}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+Automating 1--5 star sentiment grading from clothing reviews helps merchants surface product defects while guarding against target leakage. Excluding \texttt{Recommended IND}, Balanced Logistic Regression achieves the highest 5-class Macro-F1 (0.4880, Ordinal MAE 0.4427), while text-only models match combined metadata + text.
+
+\section{Problem Statement}
+Given merged review title + text, reviewer age, $\log(1+\text{Positive Feedback Count})$, word count, and product hierarchy, predict ordinal rating $y \in \{1,2,3,4,5\}$ (Macro-F1 primary). \texttt{Recommended IND} is excluded because customers enter it simultaneously with the rating.
+
+\section{Dataset Used}
+We use Women\textquotesingle s E-Commerce Clothing Reviews (Kaggle, CC0) \cite{ref1}. From 23,486 raw records, dropping empty \texttt{Review Text} and leaking/ID columns yields 22,641 cleaned reviews.
+
+\section{Dataset Statistics}
+Ratings are heavily skewed toward 5 stars (12,540; 55.39\%) and 4 stars (4,908; 21.68\%), vs. 821 (1-star), 1,549 (2-star), and 2,823 (3-star) reviews.
+
+\begin{table}[htbp]
+\centering
+\caption{Dataset Summary Statistics (B3)}
+\label{tab:stats}
+\scriptsize
+\begin{tabular}{l c | l c}
+\toprule
+Rating & Count & Property & Value \\
+\midrule
+1 Star / 2 Stars & 821 / 1,549 & Cleaned Total & 22,641 reviews \\
+3 Stars / 4 Stars & 2,823 / 4,908 & Train / Val / Test & 15,848 / 3,396 / 3,397 \\
+5 Stars & 12,540 (55.4\%) & Leakage Excluded & \texttt{Recommended IND}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\taskfig{b3_eda_overview.png}{Rating distribution, review word counts by star rating, reviewer age histogram, and mean rating by department.}{fig:eda}
+
+\section{Methodology}
+\subsection{Learning Setting}
+Supervised 5-class classification comparing Logistic Regression, LinearSVC, and LightGBM (unweighted vs. \texttt{class\_weight="balanced"}), plus a 3-class reframing (1--2, 3, 4--5).
+
+\subsection{Data Split Approach}
+Stratified 70/15/15 split (seed 42). All scalers, OHE, and 20k (1,2)-gram TF-IDF fit inside \texttt{ColumnTransformer} on training reviews only.
+
+\subsection{Parameter Settings}
+\begin{table}[htbp]
+\centering
+\caption{Hyperparameter Search Ranges and Selected Configurations}
+\label{tab:params}
+\scriptsize
+\begin{tabular}{l l c c}
+\toprule
+Model & Settings & Class Weight & Val/Test Role \\
+\midrule
+Logistic Regression & $C=1.5$, TF-IDF 20k & None vs. Balanced & Best Macro-F1 \\
+LinearSVC & $C=0.5$, TF-IDF 20k & None vs. Balanced & Linear margin \\
+LightGBM & 300 trees, lr=0.07 & None vs. Balanced & Best Ord. MAE
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\begin{table}[htbp]
+\centering
+\caption{Test-Set Evaluation Comparison (B3)}
+\label{tab:results}
+\scriptsize
+\begin{tabular}{l c c c c}
+\toprule
+Model / Ablation & Acc & Macro-F1 & W-F1 & Ord MAE \\
+\midrule
+\textbf{LogReg (Balanced)} & 0.6376 & \textbf{0.4880} & \textbf{0.6467} & 0.4427 \\
+LightGBM (Balanced) & 0.6409 & 0.4829 & 0.6406 & \textbf{0.4313} \\
+LinearSVC (Balanced) & 0.6467 & 0.4661 & 0.6407 & 0.4469 \\
+LogReg (Unweighted) & \textbf{0.6544} & 0.4261 & 0.6262 & 0.4386 \\
+\midrule
+Ablation: Structured & 0.2794 & 0.2022 & 0.3200 & 1.4763 \\
+Ablation: Text Only & 0.6373 & 0.4885 & 0.6466 & 0.4442
+\bottomrule
+\end{tabular}
+\end{table}
+
+\taskfig{b3_confusion_matrix.png}{5x5 test confusion matrix for Balanced Logistic Regression showing dense 4-vs-5 adjacency.}{fig:results}
+
+\textbf{Analysis:}
+\begin{itemize}
+  \item \textbf{Adjacent confusion:} Most errors fall between 4 and 5 stars (219 true-4 predicted 5; 331 true-5 predicted 4) and 2 vs. 3 stars (93/87), reflecting genuine label subjectivity where positive prose still gets 4 stars (e.g., Index 13274, 18473) or mixed praise/criticism gets 2 stars (Index 15646: ``great style ... absolutely see-thru'').
+  \item \textbf{Structured vs. text:} Structured metadata alone scores 0.2022 Macro-F1 (1.4763 MAE), while text-only (0.4885 Macro-F1) matches combined features (0.4880)—demographics/product categories add virtually nothing beyond review text.
+  \item \textbf{3-class reframing:} Grouping Negative (1--2), Neutral (3), and Positive (4--5) raises Accuracy to 0.8204 and Macro-F1 to 0.6502 (Positive F1=0.9282), making sentiment triage far more actionable for business dashboards.
+\end{itemize}
+
+\section{Conclusion}
+Review text drives virtually all rating signal, while class balancing lifts Macro-F1 from 0.4261 to 0.4880 at a slight accuracy cost. Collapsing 5 stars into 3 sentiment tiers resolves 4-vs-5 ambiguity and reaches 0.8204 accuracy.
+
+\section*{AI Use Disclosure}
+I used Google Antigravity (Gemini 4 Hydrogen) for structuring the repository, generating pipeline/training boilerplate code, and formatting this LaTeX report. The following parts were assisted by AI: \texttt{B3\_notebook.ipynb} leakage guard, ablation/3-class experiments, and LaTeX formatting. I verified this content by executing the notebook with fixed random seed 42, checking for leakage, and populating every metric directly from the notebook outputs. All experiments, results, and analyses in this report were produced and checked by me, and I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{ref1} Agarwal, A. (2018). Women\textquotesingle s E-Commerce Clothing Reviews. Kaggle.
+\end{thebibliography}
+
+\end{document}

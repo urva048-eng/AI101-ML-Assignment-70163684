@@ -1,0 +1,54 @@
+# Python & Virtual Environments
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Datasets (never commit raw datasets)
+data/*.csv
+data/*.xlsx
+data/*.xls
+data/*.zip
+data/*.json
+data/*.parquet
+data/*.jpg
+data/*.jpeg
+data/*.png
+data/Flicker8k_Dataset/
+data/Flickr8k_text/
+data/Images/
+!data/README.md
+
+# Large model checkpoints & caches (>50 MB rule)
+*.pt
+*.pth
+*.h5
+*.keras
+*.pkl
+*.joblib
+*.safetensors
+*.bin
+*.npy
+*.npz
+checkpoints/
+outputs/
+wandb/
+results/
+
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.toc
+*.fdb_latexmk
+*.fls
+*.synctex.gz
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
